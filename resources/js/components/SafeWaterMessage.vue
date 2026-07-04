@@ -38,7 +38,7 @@
 
                         <div class="sw-reminder">
                             <span aria-hidden="true">
-                                <img :src="'/assets/images/waterglass.jpeg'" alt="">
+                                <img :src="'/assets/images/waterglass.png'" alt="">
                             </span>
                             <strong>تذكّر: اشرب ماءً نظيفاً كل يوم وتجنب المياه الملوثة.</strong>
                         </div>
@@ -81,12 +81,27 @@
 
                         <article class="sw-tab-panel">
                             <div v-if="safeWaterVideos.length" class="sw-video-list" aria-label="فيديوهات تعليمية عن المياه الآمنة">
-                                <VideoContentCard
-                                    v-for="video in safeWaterVideos"
-                                    :key="video.id"
-                                    :video="video"
-                                    @watch="selectedVideo = $event"
-                                />
+                                <article v-for="video in safeWaterVideos" :key="video.id" class="sw-video-card">
+                                    <button type="button" class="sw-video-thumb" :aria-label="`مشاهدة ${video.title}`" @click="selectedVideo = video">
+                                        <video
+                                            :src="video.src"
+                                            preload="metadata"
+                                            muted
+                                            playsinline
+                                        ></video>
+                                        <span class="sw-video-play" aria-hidden="true">▶</span>
+                                        <time v-if="video.duration">{{ video.duration }}</time>
+                                    </button>
+
+                                    <div class="sw-video-copy">
+                                        <h3>{{ video.title }}</h3>
+                                        <p v-if="video.description">{{ video.description }}</p>
+                                        <button type="button" class="sw-video-action" @click="selectedVideo = video">
+                                            <span aria-hidden="true">‹</span>
+                                            مشاهدة الفيديو
+                                        </button>
+                                    </div>
+                                </article>
                             </div>
                             <div v-else class="sw-video-empty" aria-label="لا توجد فيديوهات متاحة حالياً">
                                 <div class="sw-video-empty-previews" aria-hidden="true">
@@ -323,10 +338,38 @@
         </Teleport>
 
         <Teleport to="body">
-            <ArticleViewer
-                :article="selectedTextArticle"
-                @close="selectedTextArticle = null"
-            />
+            <transition name="sw-article-viewer">
+                <section
+                    v-if="selectedTextArticle"
+                    class="sw-article-viewer"
+                    aria-label="قراءة المقال"
+                    @click.self="selectedTextArticle = null"
+                >
+                    <article class="sw-article-viewer-card">
+                        <header>
+                            <button type="button" class="sw-article-back" @click="selectedTextArticle = null">
+                                رجوع
+                            </button>
+                        </header>
+
+                        <h2>{{ selectedTextArticle.title }}</h2>
+                        <template v-for="block in selectedArticleContentBlocks" :key="block.key">
+                            <h3 v-if="block.type === 'heading'" :class="['sw-article-section-title', block.tone]">
+                                {{ block.text }}
+                            </h3>
+                            <p v-else>{{ block.text }}</p>
+                        </template>
+
+                        <section v-if="selectedTextArticle.videoCta" class="sw-article-video-cta">
+                            <h3>{{ selectedTextArticle.videoCta.title }}</h3>
+                            <p>{{ selectedTextArticle.videoCta.text }}</p>
+                            <button type="button" class="sw-primary-button" @click="openSafeWaterVideoFromArticle">
+                                {{ selectedTextArticle.videoCta.buttonLabel }}
+                            </button>
+                        </section>
+                    </article>
+                </section>
+            </transition>
         </Teleport>
 
         <Teleport to="body">
@@ -340,14 +383,12 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue';
-import ArticleViewer from './content/ArticleViewer.vue';
 import AudioContentCard from './content/AudioContentCard.vue';
 import ContentTabs from './content/ContentTabs.vue';
 import ImageContentCard from './content/ImageContentCard.vue';
 import PaginationDots from './content/PaginationDots.vue';
 import SectionHeader from './content/SectionHeader.vue';
 import TextContentCard from './content/TextContentCard.vue';
-import VideoContentCard from './content/VideoContentCard.vue';
 import VideoPlayer from './content/VideoPlayer.vue';
 
 const emit = defineEmits(['back']);
@@ -497,6 +538,33 @@ const mediaTabs = [
 ];
 
 const activeMediaTabData = computed(() => mediaTabs.find((tab) => tab.key === activeMediaTab.value) || mediaTabs[0]);
+const selectedArticleContentBlocks = computed(() => {
+    if (!selectedTextArticle.value) {
+        return [];
+    }
+
+    if (selectedTextArticle.value.sections?.length) {
+        return selectedTextArticle.value.sections.flatMap((section, sectionIndex) => [
+            ...(sectionIndex === 0 && section.heading === selectedTextArticle.value.title ? [] : [{
+                key: `${sectionIndex}-heading`,
+                type: 'heading',
+                text: section.heading,
+                tone: section.tone || '',
+            }]),
+            ...section.items.map((item, itemIndex) => ({
+                key: `${sectionIndex}-item-${itemIndex}`,
+                type: 'paragraph',
+                text: item,
+            })),
+        ]);
+    }
+
+    return selectedTextArticle.value.content.split(/\n+/).filter(Boolean).map((paragraph, index) => ({
+        key: `paragraph-${index}`,
+        type: 'paragraph',
+        text: paragraph,
+    }));
+});
 
 const safeWaterImages = [
     {
@@ -519,9 +587,73 @@ const safeWaterAudios = [
         title: 'التخزين الآمن للمياه',
         description: 'إرشادات صوتية حول حفظ مياه الشرب بطريقة سليمة.',
     },
+    {
+        id: 'safe-water-drinking-safety-guidelines',
+        src: '/assets/voices/إرشادات مهمة للحفاظ على سلامة مياه الشرب.mpeg',
+        image: '/assets/images/voice1.png',
+        title: 'إرشادات مهمة للحفاظ على سلامة مياه الشرب',
+        description: 'استمع إلى إرشادات تساعدك على الحفاظ على مياه الشرب آمنة وصحية.',
+    },
+    {
+        id: 'safe-water-gallon-cleanliness-guidelines',
+        src: '/assets/voices/إرشادات مهمة للحفاظ على نظافة وسلامة مياه الجالونات.mpeg',
+        image: '/assets/images/voice1.png',
+        title: 'إرشادات مهمة للحفاظ على نظافة وسلامة مياه الجالونات',
+        description: 'تعرف على خطوات بسيطة للحفاظ على نظافة الجالونات وسلامة المياه بداخلها.',
+    },
 ];
 
 const safeWaterArticles = [
+    {
+        id: 'safe-water-chain',
+        title: 'سلسلة المياه الآمنة',
+        content: `سلسلة المياه الآمنة هي مجموعة من الخطوات المترابطة التي تبدأ من مصدر المياه وحتى وصولها إلى المستخدم، وتهدف إلى الحفاظ على جودة المياه، ورفع وتحسين الوضع الصحي، والحد من مخاطر تلوث المياه، والوقاية من الأمراض المنقولة بالمياه.
+
+استخدام المياه المنزلية
+
+✔️ تستخدم المياه المنزلية (البلدية) لأغراض النظافة الشخصية ونظافة المنزل فقط.
+✔️ تجنب/ي شرب المياه المنزلية بشكل مباشر، فهي غير صالحة للشرب دون تعقيم.
+✔️ يُعد الماء وسطًا مناسبًا لنمو البكتيريا، لذلك يجب تعقيمه بالطرق السليمة قبل الشرب.
+
+تتكون سلسلة المياه الآمنة من المراحل التالية:
+
+💧 البئر
+⬅️ محطة التحلية
+⬅️ سيارة نقل المياه
+⬅️ الخزان أو الجالون
+⬅️ شرب أو استخدام المياه`,
+        sections: [
+            {
+                heading: 'سلسلة المياه الآمنة',
+                items: [
+                    'سلسلة المياه الآمنة هي مجموعة من الخطوات المترابطة التي تبدأ من مصدر المياه وحتى وصولها إلى المستخدم، وتهدف إلى الحفاظ على جودة المياه، ورفع وتحسين الوضع الصحي، والحد من مخاطر تلوث المياه، والوقاية من الأمراض المنقولة بالمياه.',
+                ],
+            },
+            {
+                heading: 'استخدام المياه المنزلية',
+                items: [
+                    '✔️ تستخدم المياه المنزلية (البلدية) لأغراض النظافة الشخصية ونظافة المنزل فقط.',
+                    '✔️ تجنب/ي شرب المياه المنزلية بشكل مباشر، فهي غير صالحة للشرب دون تعقيم.',
+                    '✔️ يُعد الماء وسطًا مناسبًا لنمو البكتيريا، لذلك يجب تعقيمه بالطرق السليمة قبل الشرب.',
+                ],
+            },
+            {
+                heading: 'مراحل سلسلة المياه الآمنة',
+                items: [
+                    '💧 البئر',
+                    '⬅️ محطة التحلية',
+                    '⬅️ سيارة نقل المياه',
+                    '⬅️ الخزان أو الجالون',
+                    '⬅️ شرب أو استخدام المياه',
+                ],
+            },
+        ],
+        videoCta: {
+            title: '🎥 هل تريد مشاهدة شرح مرئي؟',
+            text: 'يمكنك مشاهدة فيديو قصير يشرح سلسلة المياه الآمنة خطوة بخطوة.',
+            buttonLabel: '▶️ مشاهدة الفيديو',
+        },
+    },
     {
         id: 'safe-water-main-text',
         title: 'من قطرة ماء إلى حياة آمنة وصحية',
@@ -540,15 +672,7 @@ const safeWaterArticles = [
 يجب أن يكون بعيدًا عن أماكن تربية الحيوانات أو تواجدها.
 يُحفظ بعيدًا عن متناول الأطفال لضمان السلامة.
 يُرفع الخزان على قاعدة بارتفاع لا يقل عن 70 سم لتجنب ملامسة الصنبور للتراب وتسهيل التعبئة.
-
-ملاحظات هامة
-
-قبل تعبئة المياه، اطلب/ي رخصة محطة التعبئة من السائق للتأكد من جودة وسلامة المياه.
-مدة التخزين الآمن للمياه: أسبوعان في الصيف، وثلاثة أسابيع في الشتاء.
-صلاحية الكلور: 14 يوم في مكان مظلل، و3 أيام عند التعرض للشمس، وبعدها تصبح المياه عرضة للتلوث.
-يُفضل تخصيص كوب أو زجاجة لكل فرد خاصة الأطفال لتجنب انتقال الأمراض.
-احرص دائمًا على استخدام براميل محكمة الإغلاق.
-يجب تنظيف خزانات المياه المنزلية مرة كل 6 أشهر.`,
+`,
         sections: [
             {
                 heading: 'مواصفات المكان الجيد لوضع خزان المياه',
@@ -559,23 +683,18 @@ const safeWaterArticles = [
                     '• يُرفع الخزان على قاعدة بارتفاع لا يقل عن 70 سم لتجنب ملامسة الصنبور للتراب وتسهيل التعبئة.',
                 ],
             },
-            {
-                heading: '⚠️ ملاحظات هامة',
-                tone: 'warning',
-                items: [
-                    '• قبل تعبئة المياه، اطلب/ي رخصة محطة التعبئة من السائق للتأكد من جودة وسلامة المياه.',
-                    '• مدة التخزين الآمن للمياه: أسبوعان في الصيف، وثلاثة أسابيع في الشتاء.',
-                    '• صلاحية الكلور: 14 يوم في مكان مظلل، و3 أيام عند التعرض للشمس، وبعدها تصبح المياه عرضة للتلوث.',
-                    '• يُفضل تخصيص كوب أو زجاجة لكل فرد خاصة الأطفال لتجنب انتقال الأمراض.',
-                    '• احرص دائمًا على استخدام براميل محكمة الإغلاق.',
-                    '• يجب تنظيف خزانات المياه المنزلية مرة كل 6 أشهر.',
-                ],
-            },
         ],
     },
 ];
 
-const safeWaterVideos = [];
+const safeWaterVideos = [
+    {
+        id: 'safe-water-chain-video',
+        title: 'سلسلة المياه الآمنة',
+        description: 'شاهد خطوات انتقال المياه من المصدر حتى الاستخدام بطريقة آمنة.',
+        src: '/assets/videos/WaterChainn.mp4',
+    },
+];
 
 const challenges = ref([
     {
@@ -762,6 +881,10 @@ function handleMediaScroll(event) {
     if (tab && tab.key !== activeMediaTab.value) {
         activeMediaTab.value = tab.key;
     }
+}
+
+function openSafeWaterVideoFromArticle() {
+    selectedVideo.value = safeWaterVideos[0] || null;
 }
 
 function getReversedMediaIndex(index) {
@@ -1352,6 +1475,17 @@ function handleBack() {
     font-size: 1.75rem;
 }
 
+.sw-audio-list,
+.sw-video-list,
+.sw-water-gallery,
+.sw-text-list {
+    max-height: min(56vh, 24rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 0.15rem 0.75rem;
+    padding-inline-end: 0.15rem;
+}
+
 .sw-water-gallery {
     display: grid;
     gap: 1rem;
@@ -1464,15 +1598,15 @@ function handleBack() {
 .sw-text-card {
     position: relative;
     display: grid;
-    gap: 0.85rem;
-    overflow: hidden;
+    gap: 0.72rem;
+    overflow: visible;
     border: 1px solid rgba(30, 159, 251, 0.1);
     border-radius: 24px;
     background: rgba(255, 255, 255, 0.98);
     color: inherit;
     cursor: pointer;
     font: inherit;
-    padding: 1rem;
+    padding: 0.9rem;
     text-align: center;
     box-shadow: 0 0.95rem 1.8rem rgba(29, 111, 163, 0.09);
     transition: transform 180ms ease, box-shadow 180ms ease;
@@ -1524,9 +1658,18 @@ function handleBack() {
     align-items: center;
     justify-content: center;
     gap: 0.58rem;
-    color: #159deb;
-    font-size: 15px;
+    justify-self: center;
+    border-radius: 999px;
+    background: #e9f7ff;
+    color: #0b78c7;
+    font-size: 0;
     font-weight: 900;
+    padding: 0.35rem 0.45rem 0.35rem 0.8rem;
+}
+
+.sw-text-read-more::after {
+    content: "اقرأ المزيد";
+    font-size: 14px;
 }
 
 .sw-text-read-more > span {
@@ -1571,7 +1714,7 @@ function handleBack() {
     padding: 0;
 }
 
-.sw-video-thumb img {
+.sw-video-thumb video {
     display: block;
     width: 100%;
     height: 100%;
@@ -1706,72 +1849,100 @@ function handleBack() {
 
 .sw-audio-card {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(8.7rem, 42%);
-    align-items: center;
-    gap: 0.85rem;
-    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "copy"
+        "player";
+    align-items: stretch;
+    gap: 0.62rem;
+    overflow: visible;
     border: 1px solid rgba(30, 159, 251, 0.11);
     border-radius: 24px;
-    background: rgba(255, 255, 255, 0.98);
-    padding: 0.8rem;
+    background: linear-gradient(180deg, #ffffff, #f4fbff);
+    padding: 0.82rem;
     box-shadow: 0 0.95rem 1.8rem rgba(29, 111, 163, 0.1);
 }
 
 .sw-audio-card-copy {
     display: grid;
+    grid-area: copy;
+    grid-template-columns: 2.45rem minmax(0, 1fr);
     align-content: center;
-    justify-items: start;
-    gap: 0.7rem;
+    align-items: start;
+    gap: 0.28rem 0.65rem;
     min-width: 0;
 }
 
+.sw-audio-card-copy::before {
+    content: "";
+    display: grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    border-radius: 999px;
+    background: #e9f7ff url('/assets/images/voice2.png') center / 72% auto no-repeat;
+    color: transparent;
+    font-size: 1rem;
+    font-weight: 900;
+    box-shadow: 0 0.45rem 0.9rem rgba(15, 134, 232, 0.12);
+}
+
 .sw-audio-card h3 {
+    grid-column: 2;
     margin: 0;
     color: #073f7d;
     font-family: "Cairo", sans-serif;
-    font-size: clamp(17px, 4.7vw, 25px);
+    font-size: 15px;
     font-weight: 900;
-    line-height: 1.55;
+    line-height: 1.5;
+    text-align: start;
 }
 
 .sw-audio-card p {
+    grid-column: 2;
     margin: 0;
     color: #657489;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 750;
-    line-height: 1.85;
+    line-height: 1.7;
+    text-align: start;
 }
 
 .sw-audio-card-figure {
-    display: grid;
-    align-self: stretch;
-    min-height: 11.6rem;
+    display: none;
+    align-self: center;
+    justify-self: end;
+    width: clamp(5.6rem, 28vw, 7.5rem);
+    min-height: clamp(5.4rem, 26vw, 7.1rem);
     margin: 0;
-    overflow: hidden;
-    border-radius: 1.1rem;
+    overflow: visible;
+    border-radius: 1.25rem;
     background: #eaf8ff;
+    box-shadow: 0 0.45rem 0.9rem rgba(15, 134, 232, 0.12);
 }
 
 .sw-audio-card-figure img {
     display: block;
+    content: url('/assets/images/voice2.png');
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     object-position: center;
+    padding: 0.35rem;
 }
 
 .sw-audio-player {
     display: grid;
-    grid-column: 1 / -1;
+    grid-area: player;
     grid-template-columns: 2.75rem minmax(0, 1fr) 3.2rem;
     align-items: center;
     direction: ltr;
-    gap: 0.65rem;
-    border: 1px solid rgba(30, 159, 251, 0.11);
+    gap: 0.5rem;
+    border: 1px solid rgba(18, 151, 238, 0.18);
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.96);
-    padding: 0.35rem 0.45rem;
-    box-shadow: 0 0.45rem 1rem rgba(29, 111, 163, 0.07);
+    background: #ffffff;
+    padding: 0.3rem 0.38rem;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 0.45rem 1rem rgba(29, 111, 163, 0.08);
 }
 
 .sw-audio-play-button {
@@ -1779,15 +1950,20 @@ function handleBack() {
     width: 2.45rem;
     height: 2.45rem;
     place-items: center;
-    border: 1px solid rgba(30, 159, 251, 0.1);
+    border: 0;
     border-radius: 999px;
-    background: #ffffff;
-    color: #1297ee;
+    background: #1297ee;
+    color: #ffffff;
     cursor: pointer;
     font: inherit;
     font-size: 1rem;
     font-weight: 900;
-    box-shadow: 0 0.35rem 0.85rem rgba(29, 111, 163, 0.1);
+    box-shadow: 0 0.35rem 0.85rem rgba(18, 151, 238, 0.24);
+}
+
+.sw-audio-play-button:focus-visible {
+    outline: 3px solid rgba(18, 151, 238, 0.24);
+    outline-offset: 0.16rem;
 }
 
 .sw-audio-waveform {
@@ -2013,6 +2189,27 @@ function handleBack() {
     font-weight: 750;
     line-height: 2.05;
     text-align: start;
+}
+
+.sw-article-video-cta {
+    display: grid;
+    gap: 0.7rem;
+    margin-top: 0.35rem;
+    border-radius: 18px;
+    background: #e9f7ff;
+    padding: 1rem;
+}
+
+.sw-article-video-cta h3 {
+    margin: 0;
+    color: #073f7d;
+    font-size: 18px;
+    font-weight: 900;
+    line-height: 1.5;
+}
+
+.sw-article-video-cta .sw-primary-button {
+    justify-self: start;
 }
 
 .sw-article-viewer-enter-active,
