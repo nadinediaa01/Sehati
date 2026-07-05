@@ -16,14 +16,7 @@ export default defineConfig({
         host: '127.0.0.1',
         port: 5176,
         strictPort: true,
-        cors: {
-            origin: [
-                'http://sehati.local',
-                'https://sehati.local',
-                'http://Sehati.local',
-                'https://Sehati.local',
-            ],
-        },
+        cors: true,
         hmr: {
             host: '127.0.0.1',
         },

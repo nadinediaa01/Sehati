@@ -5,9 +5,10 @@
         aria-labelledby="safe-water-friend-title"
     >
         <div class="mx-auto grid w-full max-w-[27rem] gap-3">
-            <PageHeader @back="$emit('back')" />
+            <PageHeader @back="handleBack" />
 
             <article
+                v-if="!selectedCategory"
                 class="safe-water-friend-card relative grid gap-4 overflow-hidden rounded-[2.35rem] border border-sky-200/80 bg-white/92 px-4 pb-5 pt-4 text-center shadow-[0_1.15rem_2.7rem_rgba(32,126,184,0.13)] transition duration-300 ease-out sm:px-5"
             >
                 <span class="pointer-events-none absolute -right-10 top-20 h-28 w-28 rounded-full bg-sky-100/45 blur-2xl" aria-hidden="true"></span>
@@ -25,7 +26,7 @@
                             <span>المياه النظيفة</span>
                         </h1>
                         <p class="m-0 text-[clamp(1rem,4.2vw,1.25rem)] font-extrabold leading-8 text-[#163a6b]">
-                            نتعلم كيف نختار ونشرب الماء النظيف
+                            تعلّم كيف تختار وتشرب الماء النظيف
                         </p>
                     </div>
                 </header>
@@ -38,28 +39,33 @@
                         class="mx-auto inline-flex items-center justify-center gap-2 rounded-full border border-cyan-200 bg-sky-50 px-5 py-2 text-[clamp(1rem,4.3vw,1.28rem)] font-black text-[#0874df] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]"
                     >
                         <span aria-hidden="true">💧</span>
-                        <span>عند التفعيل ستجد:</span>
+                        <span>اختر طريقة التعلّم</span>
                         <span aria-hidden="true">💧</span>
                     </div>
 
-                    <div class="flex flex-wrap justify-center gap-3" aria-label="أقسام المحتوى القادم">
+                    <div class="flex flex-wrap justify-center gap-3" aria-label="أقسام المحتوى">
                         <ContentCategoryCard
-                            v-for="category in contentCategories"
+                            v-for="category in contentCategoryCards"
                             :key="category.title"
                             :category="category"
-                            @blocked="showToast"
+                            @select="openCategory"
                         />
                     </div>
                 </section>
 
                 <p class="relative z-10 mx-auto mb-0 mt-1 max-w-[21rem] text-center text-[clamp(0.98rem,3.9vw,1.15rem)] font-extrabold leading-8 text-[#163a6b]">
                     <span class="text-sky-400" aria-hidden="true">⌁</span>
-                    اختر الماء الآمن، واكتشف كيف نحافظ على صحتنا كل يوم!
+                    اختر الماء الآمن، واكتشف كيف تحافظ على صحتك كل يوم!
                     <span class="text-sky-400" aria-hidden="true">⌁</span>
                 </p>
 
-                <DisabledActivationButton />
             </article>
+
+            <CategoryContentView
+                v-else
+                :category="selectedCategory"
+                :items="selectedCategoryItems"
+            />
         </div>
 
         <Transition name="safe-water-toast">
@@ -68,7 +74,7 @@
                 class="fixed bottom-[max(1.1rem,env(safe-area-inset-bottom))] left-1/2 z-50 m-0 w-[min(92vw,21rem)] -translate-x-1/2 rounded-full border border-sky-200 bg-white px-4 py-3 text-center text-sm font-extrabold text-[#1263ad] shadow-[0_0.9rem_2rem_rgba(18,99,173,0.16)]"
                 role="status"
             >
-                سيتم تفعيل هذا المحتوى قريباً
+                اختر قسماً وابدأ التعلّم
             </p>
         </Transition>
     </section>
@@ -77,8 +83,9 @@
 <script setup>
 import { computed, defineComponent, h, ref } from 'vue';
 
-defineEmits(['back']);
+const emit = defineEmits(['back']);
 
+const selectedCategoryKey = ref('');
 const toastVisible = ref(false);
 let toastTimer;
 
@@ -89,7 +96,7 @@ const contentCategories = [
         image: '/assets/images/sound.png',
         color: 'purple',
         disabled: true,
-        message: 'سيتم تفعيل هذا المحتوى قريباً',
+        message: 'اختر قسماً وابدأ التعلّم',
     },
     {
         title: 'فيديوهات',
@@ -97,7 +104,7 @@ const contentCategories = [
         image: '/assets/images/vid.png',
         color: 'blue',
         disabled: true,
-        message: 'سيتم تفعيل هذا المحتوى قريباً',
+        message: 'اختر قسماً وابدأ التعلّم',
     },
     {
         title: 'قصص',
@@ -105,7 +112,7 @@ const contentCategories = [
         image: '/assets/images/story.png',
         color: 'storybook',
         disabled: true,
-        message: 'سيتم تفعيل هذا المحتوى قريباً',
+        message: 'اختر قسماً وابدأ التعلّم',
     },
     {
         title: 'تحديات',
@@ -113,7 +120,7 @@ const contentCategories = [
         image: '/assets/images/cup.png',
         color: 'gold',
         disabled: true,
-        message: 'سيتم تفعيل هذا المحتوى قريباً',
+        message: 'اختر قسماً وابدأ التعلّم',
     },
     {
         title: 'ألعاب',
@@ -121,9 +128,65 @@ const contentCategories = [
         image: '/assets/images/play.png',
         color: 'blue',
         disabled: true,
-        message: 'سيتم تفعيل هذا المحتوى قريباً',
+        message: 'اختر قسماً وابدأ التعلّم',
     },
 ];
+
+const categoryKeys = ['audio', 'videos', 'stories', 'challenges', 'games'];
+
+const emptyMessagesByKey = {
+    audio: 'لا توجد تسجيلات صوتية متاحة حالياً.',
+    videos: 'لا توجد فيديوهات متاحة حالياً.',
+    stories: 'لا توجد قصص متاحة حالياً.',
+    challenges: 'لا توجد تحديات متاحة حالياً.',
+    games: 'لا توجد ألعاب متاحة حالياً.',
+};
+
+const contentCategoryCards = computed(() => contentCategories.map((category, index) => ({
+    ...category,
+    key: categoryKeys[index],
+    disabled: false,
+    emptyMessage: emptyMessagesByKey[categoryKeys[index]],
+})));
+
+const storiesItems = [];
+const videoItems = [];
+const audioItems = [
+    {
+        id: 'safe-water-storage',
+        type: 'audio',
+        title: 'التخزين الآمن للمياه',
+        description: 'استمع إلى إرشادات بسيطة عن حفظ مياه الشرب بطريقة سليمة.',
+        src: '/assets/voices/التخزين الأمن للمياه.mpeg',
+        image: '/assets/images/voice1.png',
+    },
+];
+const gameItems = [];
+const challengeItems = [];
+
+const categoryItemsByKey = {
+    stories: storiesItems,
+    videos: videoItems,
+    audio: audioItems,
+    games: gameItems,
+    challenges: challengeItems,
+};
+
+const selectedCategory = computed(() => contentCategoryCards.value.find((category) => category.key === selectedCategoryKey.value) || null);
+const selectedCategoryItems = computed(() => categoryItemsByKey[selectedCategoryKey.value] || []);
+
+function openCategory(category) {
+    selectedCategoryKey.value = category.key;
+}
+
+function handleBack() {
+    if (selectedCategoryKey.value) {
+        selectedCategoryKey.value = '';
+        return;
+    }
+
+    emit('back');
+}
 
 function showToast(message) {
     window.clearTimeout(toastTimer);
@@ -217,7 +280,7 @@ const ComingSoonBadge = defineComponent({
             class: 'inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-5 py-1.5 text-lg font-black text-[#0874df] shadow-[inset_0_1px_0_rgba(255,255,255,0.95)]',
         }, [
             h('span', { class: 'text-sky-300', 'aria-hidden': 'true' }, '✦'),
-            h('span', null, 'قريباً'),
+            h('span', null, 'هيا نتعلّم'),
             h('span', { class: 'text-sky-300', 'aria-hidden': 'true' }, '✦'),
         ]);
     },
@@ -252,7 +315,7 @@ const ContentCategoryCard = defineComponent({
             required: true,
         },
     },
-    emits: ['blocked'],
+    emits: ['select'],
     setup(props, { emit }) {
         return () => h('button', {
             type: 'button',
@@ -261,7 +324,7 @@ const ContentCategoryCard = defineComponent({
                 'opacity-[0.88]',
             ],
             'aria-disabled': props.category.disabled ? 'true' : 'false',
-            onClick: () => emit('blocked', props.category.message),
+            onClick: () => emit('select', props.category),
         }, [
             h('span', {
                 class: [
@@ -284,23 +347,90 @@ const ContentCategoryCard = defineComponent({
     },
 });
 
-const DisabledActivationButton = defineComponent({
-    setup() {
-        return () => h('button', {
-            type: 'button',
-            disabled: true,
-            class: 'relative z-10 mt-1 grid min-h-[4.2rem] w-full grid-cols-[1fr_auto] items-center rounded-[1.45rem] border-2 border-dashed border-sky-300/75 bg-[linear-gradient(180deg,#eaf6ff_0%,#d9efff_100%)] px-5 text-center text-[clamp(1.22rem,5vw,1.55rem)] font-black text-[#6a8fb4] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]',
+const CategoryContentView = defineComponent({
+    props: {
+        category: {
+            type: Object,
+            required: true,
+        },
+        items: {
+            type: Array,
+            required: true,
+        },
+    },
+    setup(props) {
+        const renderMedia = (item) => {
+            if (item.type === 'audio') {
+                return h('audio', {
+                    class: 'w-full',
+                    controls: true,
+                    preload: 'metadata',
+                    src: item.src,
+                });
+            }
+
+            if (item.type === 'video') {
+                return h('video', {
+                    class: 'w-full rounded-2xl bg-sky-950',
+                    controls: true,
+                    preload: 'metadata',
+                    poster: item.poster,
+                    src: item.src,
+                });
+            }
+
+            return null;
+        };
+
+        const renderItem = (item) => h('article', {
+            key: item.id,
+            class: 'grid gap-3 rounded-[1.35rem] border border-slate-200/80 bg-white/95 p-3 text-start shadow-[0_0.5rem_1.25rem_rgba(40,111,158,0.08)]',
         }, [
-            h('span', null, 'سيتم التفعيل قريباً'),
-            h('span', {
-                class: 'grid h-11 w-11 place-items-center rounded-2xl bg-sky-100 text-[#78a0c5]',
-                'aria-hidden': 'true',
-            }, [
-                h(IconSvg, { name: 'lock', class: 'h-7 w-7' }),
+            item.image ? h('img', {
+                class: 'h-28 w-full rounded-2xl object-cover',
+                src: item.image,
+                alt: item.alt || '',
+            }) : null,
+            h('div', { class: 'grid gap-1' }, [
+                h('strong', { class: 'text-[1.05rem] font-black leading-7 text-[#163a6b]' }, item.title),
+                item.description ? h('p', { class: 'm-0 text-[0.92rem] font-bold leading-7 text-[#426382]' }, item.description) : null,
             ]),
+            renderMedia(item),
+        ]);
+
+        return () => h('article', {
+            class: 'safe-water-friend-card relative grid gap-4 overflow-hidden rounded-[2.35rem] border border-sky-200/80 bg-white/92 px-4 pb-5 pt-4 text-center shadow-[0_1.15rem_2.7rem_rgba(32,126,184,0.13)] transition duration-300 ease-out sm:px-5',
+        }, [
+            h('span', { class: 'pointer-events-none absolute -right-10 top-20 h-28 w-28 rounded-full bg-sky-100/45 blur-2xl', 'aria-hidden': 'true' }),
+            h('span', { class: 'pointer-events-none absolute -left-10 bottom-24 h-24 w-24 rounded-full bg-cyan-100/45 blur-2xl', 'aria-hidden': 'true' }),
+            h('header', { class: 'relative z-10 grid justify-items-center gap-2' }, [
+                h('span', {
+                    class: [
+                        'grid h-14 w-14 place-items-center rounded-2xl border text-[1.8rem]',
+                        `safe-water-icon-${props.category.color}`,
+                    ],
+                }, [
+                    props.category.image
+                        ? h('img', {
+                            class: 'h-11 w-11 object-contain',
+                            src: props.category.image,
+                            alt: '',
+                        })
+                        : h(IconSvg, { name: props.category.icon, class: 'h-8 w-8' }),
+                ]),
+                h('h2', { class: 'm-0 text-[clamp(1.35rem,5.8vw,1.8rem)] font-black leading-tight text-[#0874df]' }, props.category.title),
+            ]),
+            h('section', { class: 'relative z-10 grid gap-3', 'aria-label': props.category.title }, props.items.length
+                ? props.items.map(renderItem)
+                : [
+                    h('p', {
+                        class: 'm-0 rounded-[1.35rem] border border-sky-100 bg-sky-50/80 px-4 py-5 text-center text-[1rem] font-extrabold leading-8 text-[#426382]',
+                    }, props.category.emptyMessage),
+                ]),
         ]);
     },
 });
+
 </script>
 
 <style scoped>
