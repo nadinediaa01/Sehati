@@ -135,7 +135,7 @@ const contentCategories = [
 const categoryKeys = ['audio', 'videos', 'stories', 'challenges', 'games'];
 
 const emptyMessagesByKey = {
-    audio: 'لا توجد تسجيلات صوتية متاحة حالياً.',
+    audio: 'لا توجد صوتيات متاحة حاليًا.',
     videos: 'لا توجد فيديوهات متاحة حالياً.',
     stories: 'لا توجد قصص متاحة حالياً.',
     challenges: 'لا توجد تحديات متاحة حالياً.',
@@ -151,16 +151,7 @@ const contentCategoryCards = computed(() => contentCategories.map((category, ind
 
 const storiesItems = [];
 const videoItems = [];
-const audioItems = [
-    {
-        id: 'safe-water-storage',
-        type: 'audio',
-        title: 'التخزين الآمن للمياه',
-        description: 'استمع إلى إرشادات بسيطة عن حفظ مياه الشرب بطريقة سليمة.',
-        src: '/assets/voices/التخزين الأمن للمياه.mpeg',
-        image: '/assets/images/voice1.png',
-    },
-];
+const audioItems = [];
 const gameItems = [];
 const challengeItems = [];
 
